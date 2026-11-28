@@ -20,6 +20,38 @@ Aplicação desenvolvida entre os dias `28 de Junho` e `02 de Julho` de 2023.
 
 [<img alt="TailwindCSS" height="30" width="30" align="center" src="https://upload.wikimedia.org/wikipedia/commons/thumb/d/d5/Tailwind_CSS_Logo.svg/2048px-Tailwind_CSS_Logo.svg.png" /> Tailwind CSS](https://tailwindcss.com)
 
+# Atualização (Novembro de 2026)
+O projeto foi revisitado para corrigir o que tinha quebrado com o tempo e ganhar novas funcionalidades:
+
+### Correções
+- Os planos de fundo por tipo voltaram a ficar dentro do projeto (`public/bg-types`), pois o link externo deixou de existir;
+- Pokémons de todas as gerações (até o #1025) agora funcionam na busca, na listagem, no modal e no time, com sprites alternativos quando não há versão animada;
+- A narração usa sempre a descrição em inglês e uma voz em inglês disponível no navegador;
+- Busca aceita espaços, maiúsculas e formas especiais (ex.: `Mr Mime`, `Deoxys`);
+- Paginação calculada a partir dos dados reais da PokéAPI.
+
+### Novidades
+- Painel direito da Pokédex com descrição, tipos, altura/peso (em m e kg) e barras de status;
+- Grito (cry) de cada pokémon, modo **shiny**, sugestões de nomes na busca e navegação pelas setas ← → do teclado;
+- A URL acompanha o pokémon atual (`/?pokemon=pikachu`), então dá para compartilhar o link;
+- Listagem com busca por nome/número e filtro por tipo;
+- Modal acessível (fecha com Esc ou clicando fora), com arte oficial, habilidades ocultas, status e golpes;
+- Time redesenhado: trocar o líder, limpar o time e **compartilhar o time por link**;
+- Professor Carvalho com caixa de diálogo no estilo dos jogos.
+
+### Stack atualizada
+Next.js 16, React 19, Tailwind CSS 4, TypeScript 5.9 e ESLint 9 (flat config).
+
+### Rodando localmente
+```bash
+npm install
+npm run dev     # http://localhost:3000
+npm run lint
+npm run build
+```
+
+> Os prints abaixo são da primeira versão (2023).
+
 # Prints do Projeto:
 ## A tela principal é a pokedéx inspirada no anime
 - O botão vermelho narra uma curiosidade sobre o pokémon em tela (se clicar novamente é interrompido);

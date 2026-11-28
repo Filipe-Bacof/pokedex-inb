@@ -1,3 +1,132 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-pixel: var(--font-vt323), ui-monospace, monospace;
+
+  --color-xxs-blue: #a6f4f9;
+  --color-xs-blue: #0febf7;
+  --color-lg-blue: #6ab7f5;
+  --color-xg-blue: #0ebdd2;
+  --color-2xg-blue: #19a7ce;
+  --color-3xg-blue: #146c94;
+  --color-pokedex-b: #8d072a;
+  --color-pokedex: #d30a40;
+  --color-logo-yellow: #ffcc01;
+  --color-logo-shadow: #17285e;
+  --color-screen: #9bbc0f;
+  --color-screen-dark: #0f380f;
+
+  --animate-blink1: blink1 1s infinite;
+  --animate-blink2: blink2 1s steps(10) infinite;
+  --animate-blink3: blink3 1s infinite;
+  --animate-blink4: blink4 1s infinite;
+  --animate-float: float 3s ease-in-out infinite;
+  --animate-pop-in: pop-in 0.2s ease-out;
+
+  @keyframes blink1 {
+    0%,
+    100% {
+      background-color: #0febf7;
+    }
+    50% {
+      background-color: #a6f4f9;
+    }
+  }
+  @keyframes blink2 {
+    0%,
+    100% {
+      box-shadow: 0 0 50px 5px rgba(255, 255, 255, 1);
+    }
+    50% {
+      box-shadow: 0 0 50px 5px rgba(255, 255, 255, 0.1);
+    }
+  }
+  @keyframes blink3 {
+    0%,
+    100% {
+      background-color: #0ebdd2;
+    }
+    50% {
+      background-color: #0febf7;
+    }
+  }
+  @keyframes blink4 {
+    0%,
+    100% {
+      background-color: #a6f4f9;
+    }
+    50% {
+      background-color: #d1ffff;
+    }
+  }
+  @keyframes float {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-4px);
+    }
+  }
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+}
+
+@layer base {
+  html {
+    background-color: var(--color-lg-blue);
+    background-image: radial-gradient(
+      circle at 1px 1px,
+      rgb(255 255 255 / 0.18) 1px,
+      transparent 0
+    );
+    background-size: 22px 22px;
+  }
+
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
+
+  html:has(dialog[open]) {
+    overflow: hidden;
+  }
+
+  dialog::backdrop {
+    background: rgb(0 0 0 / 0.6);
+    backdrop-filter: blur(2px);
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-logo-yellow);
+    outline-offset: 2px;
+  }
+}
+
+@utility pixelated {
+  image-rendering: pixelated;
+}
+
+@utility scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.3) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

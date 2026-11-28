@@ -1,460 +1,542 @@
 'use client'
 
-import { IconPlayerTrackNext, IconPlayerTrackPrev } from '@/icons/IconsPrevNext'
 import Image from 'next/image'
-import React, { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'react-toastify'
+import TypeBadge from '@/components/TypeBadge'
+import { usePokemon } from '@/hooks/usePokemon'
+import { IconPokeball } from '@/icons/IconPokeball'
+import { IconSparkles, IconVolume } from '@/icons/IconsExtra'
+import { IconPlayerTrackNext, IconPlayerTrackPrev } from '@/icons/IconsPrevNext'
+import {
+  MISSINGNO,
+  formatHeight,
+  formatName,
+  formatWeight,
+  getAnimatedSprite,
+  getEnglishFlavorText,
+  getEnglishGenus,
+  getPokemonIndex,
+  getSpecies,
+  idFromUrl,
+  type Pokemon,
+  type PokemonIndexEntry,
+} from '@/lib/pokeapi'
+import { canSpeak, speak } from '@/lib/speech'
+import { addToTeam } from '@/lib/team'
+import { STAT_LABELS, getStatColor, getTypeBackground } from '@/lib/types'
+
+const FIRST_SEARCH_KEY = 'firstSearch'
+const FALLBACK_MAX_ID = 1025
+
+type SpeciesInfo = { name: string; genus: string | null; text: string | null }
+
+function getInitialQuery() {
+  const fromUrl = new URLSearchParams(window.location.search).get('pokemon')
+  return fromUrl || localStorage.getItem(FIRST_SEARCH_KEY) || '1'
+}
+
+/** National number of the pokémon (forms like megas use their species number). */
+function getNationalId(pokemon: Pokemon) {
+  return pokemon.id < 10000 ? pokemon.id : idFromUrl(pokemon.species.url)
+}
 
 export default function Home() {
-  const [pokeNumber, setPokeNumber] = useState('')
-  const [pokeName, setPokeName] = useState('Loading...')
-  const [imagePokemon, setImagePokemon] = useState('/transparent.png')
+  // Initial pokémon: ?pokemon= in the URL, then the saved one, then Bulbasaur.
+  // (Rendered as "loading" on the server too, so hydration matches.)
+  const [query, setQuery] = useState<string | number | null>(() =>
+    typeof window === 'undefined' ? null : getInitialQuery(),
+  )
   const [inputValue, setInputValue] = useState('')
-  const [searchPokemon, setSearchPokemon] = useState<number>()
-  const [bgType, setBgType] = useState('/bg-types/grass.jpg')
-  const [aboutPokemon, setAboutPokemon] = useState('')
+  const [shiny, setShiny] = useState(false)
   const [speaking, setSpeaking] = useState(false)
+  const [crying, setCrying] = useState(false)
+  const [index, setIndex] = useState<PokemonIndexEntry[]>([])
+  const [species, setSpecies] = useState<SpeciesInfo | null>(null)
+  const [lastId, setLastId] = useState(1)
 
-  const form = useRef<HTMLFormElement>(null)
-  const nextBtn = useRef<HTMLButtonElement>(null)
-  const prevBtn = useRef<HTMLButtonElement>(null)
+  const stopSpeechRef = useRef<(() => void) | null>(null)
+  const audioRef = useRef<HTMLAudioElement | null>(null)
 
-  const backgrounds: { [key: string]: string } = {
-    bug: 'https://raw.githubusercontent.com/Filipe-Bacof/Filipe-Bacof/main/pokedex-inb-backgrounds/bug.jpg',
-    dark: 'https://raw.githubusercontent.com/Filipe-Bacof/Filipe-Bacof/main/pokedex-inb-backgrounds/dark.jpg',
-    dragon:
-      'https://raw.githubusercontent.com/Filipe-Bacof/Filipe-Bacof/main/pokedex-inb-backgrounds/dragon.jpg',
-    electric:
-      'https://raw.githubusercontent.com/Filipe-Bacof/Filipe-Bacof/main/pokedex-inb-backgrounds/electric.jpg',
-    fairy:
-      'https://raw.githubusercontent.com/Filipe-Bacof/Filipe-Bacof/main/pokedex-inb-backgrounds/fairy.jpg',
-    fighting:
-      'https://raw.githubusercontent.com/Filipe-Bacof/Filipe-Bacof/main/pokedex-inb-backgrounds/fighting.jpg',
-    fire: 'https://raw.githubusercontent.com/Filipe-Bacof/Filipe-Bacof/main/pokedex-inb-backgrounds/fire.jpg',
-    flying:
-      'https://raw.githubusercontent.com/Filipe-Bacof/Filipe-Bacof/main/pokedex-inb-backgrounds/flying.jpg',
-    ghost:
-      'https://raw.githubusercontent.com/Filipe-Bacof/Filipe-Bacof/main/pokedex-inb-backgrounds/ghost.jpg',
-    grass:
-      'https://raw.githubusercontent.com/Filipe-Bacof/Filipe-Bacof/main/pokedex-inb-backgrounds/grass.jpg',
-    ground:
-      'https://raw.githubusercontent.com/Filipe-Bacof/Filipe-Bacof/main/pokedex-inb-backgrounds/ground.jpg',
-    ice: 'https://raw.githubusercontent.com/Filipe-Bacof/Filipe-Bacof/main/pokedex-inb-backgrounds/ice.jpg',
-    normal:
-      'https://raw.githubusercontent.com/Filipe-Bacof/Filipe-Bacof/main/pokedex-inb-backgrounds/normal.jpg',
-    poison:
-      'https://raw.githubusercontent.com/Filipe-Bacof/Filipe-Bacof/main/pokedex-inb-backgrounds/poison.jpg',
-    psychic:
-      'https://raw.githubusercontent.com/Filipe-Bacof/Filipe-Bacof/main/pokedex-inb-backgrounds/psychic.jpg',
-    rock: 'https://raw.githubusercontent.com/Filipe-Bacof/Filipe-Bacof/main/pokedex-inb-backgrounds/rock.jpg',
-    steel:
-      'https://raw.githubusercontent.com/Filipe-Bacof/Filipe-Bacof/main/pokedex-inb-backgrounds/steel.jpg',
-    water:
-      'https://raw.githubusercontent.com/Filipe-Bacof/Filipe-Bacof/main/pokedex-inb-backgrounds/water.jpg',
-  }
+  const { status, pokemon } = usePokemon(query)
+  const maxId = index.length || FALLBACK_MAX_ID
+  const notFound = status === 'not-found' || status === 'error'
+  const loading = status === 'loading' || status === 'idle'
 
+  // Remember the last valid number, so prev/next still work after "Not Found".
+  const currentId = pokemon ? getNationalId(pokemon) : null
+  if (currentId !== null && currentId !== lastId) setLastId(currentId)
+
+  // Names for the search suggestions.
   useEffect(() => {
-    const poke =
-      typeof window !== 'undefined' ? localStorage.getItem('firstSearch') : null
-
-    if (poke !== null) {
-      setSearchPokemon(Number(poke))
-    } else {
-      setSearchPokemon(1) // Define o número do Pokémon como 1 para a primeira busca
-    }
+    getPokemonIndex()
+      .then(setIndex)
+      .catch(() => {})
   }, [])
 
+  const stopSounds = useCallback(() => {
+    stopSpeechRef.current?.()
+    stopSpeechRef.current = null
+    audioRef.current?.pause()
+    setSpeaking(false)
+    setCrying(false)
+  }, [])
+
+  // Stop talking when leaving the page.
+  useEffect(
+    () => () => {
+      stopSpeechRef.current?.()
+      audioRef.current?.pause()
+    },
+    [],
+  )
+
+  const navigate = useCallback(
+    (next: string | number) => {
+      stopSounds()
+      setQuery(next)
+    },
+    [stopSounds],
+  )
+
+  // Keep the URL shareable and load the pokédex entry.
   useEffect(() => {
-    if (searchPokemon !== undefined) {
-      renderPokemon(searchPokemon)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchPokemon])
+    if (!pokemon) return
+    window.history.replaceState(null, '', `/?pokemon=${pokemon.name}`)
 
-  async function listenDescription(pokemonNumber: string) {
-    try {
-      if (speaking === true) {
-        speechSynthesis.cancel()
-        setSpeaking(false)
-        setAboutPokemon('')
-        return
-      }
-
-      if (pokemonNumber === '?' || '') {
-        return toast('This pokemon has no description.', {
-          type: 'error',
-          autoClose: 1000,
+    let active = true
+    getSpecies(pokemon.species.name)
+      .then((data) => {
+        if (!active) return
+        setSpecies({
+          name: pokemon.name,
+          genus: getEnglishGenus(data),
+          text: getEnglishFlavorText(data),
         })
-      }
-
-      const APIResponse = await fetch(
-        `https://pokeapi.co/api/v2/pokemon-species/${pokemonNumber}/`,
-      )
-
-      if (APIResponse.status === 200) {
-        const data = await APIResponse.json()
-
-        if (data && data.flavor_text_entries) {
-          setAboutPokemon(
-            data.flavor_text_entries[0].flavor_text.replace(/[\n\f]/g, ' '),
-          )
-        }
-      } else {
-        console.log('Error!')
-      }
-    } catch (error) {
-      console.log(error)
+      })
+      .catch(() => {
+        if (active) setSpecies({ name: pokemon.name, genus: null, text: null })
+      })
+    return () => {
+      active = false
     }
+  }, [pokemon])
+
+  useEffect(() => {
+    if (notFound) console.log('⭐ Easter Egg: Missingno!!!!')
+  }, [notFound])
+
+  const goTo = useCallback(
+    (step: number) => navigate(((lastId - 1 + step + maxId) % maxId) + 1),
+    [lastId, maxId, navigate],
+  )
+
+  // Arrow keys navigate (unless typing in the search box).
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      const target = event.target as HTMLElement
+      if (target.closest('input, textarea, select')) return
+      if (event.key === 'ArrowLeft') goTo(-1)
+      if (event.key === 'ArrowRight') goTo(1)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [goTo])
+
+  const currentSpecies = species && pokemon && species.name === pokemon.name
+  const description = currentSpecies ? species.text : null
+  const genus = currentSpecies ? species.genus : null
+
+  function handleSearch(event: React.FormEvent) {
+    event.preventDefault()
+    const value = inputValue.trim()
+    if (!value) return
+    navigate(value)
+    setInputValue('')
   }
 
-  function saveFirstSearch(pokemonNumber: string) {
-    if (pokemonNumber === '?' || '') {
-      return toast("Couldn't save this pokemon.", {
-        type: 'error',
-        autoClose: 1000,
-      })
+  function handleSpeak() {
+    if (speaking) return stopSounds()
+    if (!pokemon || !description) {
+      return toast.error('This pokémon has no description.')
     }
-    localStorage.setItem('firstSearch', pokemonNumber)
-    toast(`The pokemon ${pokeName.toUpperCase()} was saved to first search.`, {
-      type: 'success',
-      autoClose: 1000,
+    if (!canSpeak()) {
+      return toast.error('Your browser does not support speech.')
+    }
+    stopSounds()
+    const intro = genus
+      ? `${formatName(pokemon.name)}, the ${genus}.`
+      : `${formatName(pokemon.name)}.`
+    stopSpeechRef.current = speak(`${intro} ${description}`, () => {
+      setSpeaking(false)
+      stopSpeechRef.current = null
     })
+    setSpeaking(true)
   }
 
-  function savePokemonToLocalStorage(pokemonName: string) {
-    if (pokemonName === 'not found') {
-      return toast("Couldn't save this pokemon.", {
-        type: 'error',
-        autoClose: 1000,
-      })
-    }
-    const slots = ['poke1', 'poke2', 'poke3', 'poke4', 'poke5', 'poke6']
-    let slotIndex = -1
+  function handleCry() {
+    const url = pokemon?.cries?.latest ?? pokemon?.cries?.legacy
+    if (!url) return toast.error('This pokémon has no cry.')
+    stopSounds()
+    const audio = new Audio(url)
+    audio.volume = 0.4
+    audio.onended = () => setCrying(false)
+    audioRef.current = audio
+    setCrying(true)
+    audio.play().catch(() => setCrying(false))
+  }
 
-    for (let i = 0; i < slots.length; i++) {
-      if (!localStorage.getItem(slots[i])) {
-        slotIndex = i
-        break
-      }
+  function handleAddToTeam() {
+    if (!pokemon) return toast.error("Couldn't save this pokémon.")
+    const slot = addToTeam(pokemon.name)
+    if (slot === -1) {
+      return toast.error('All 6 slots of your team are filled.')
     }
-
-    if (slotIndex === -1) {
-      toast('All pokemon slots on your team are filled.', {
-        type: 'error',
-        autoClose: 1000,
-      })
-      return
-    }
-
-    localStorage.setItem(slots[slotIndex], pokemonName)
-    toast(
-      `The pokemon ${pokemonName.toUpperCase()} was saved in slot ${
-        slotIndex + 1
-      }.`,
-      {
-        type: 'success',
-        autoClose: 1000,
-      },
+    toast.success(
+      `${formatName(pokemon.name)} joined your team (slot ${slot + 1}).`,
     )
   }
 
-  async function fetchPokemon(poke: string | number) {
-    const APIResponse = await fetch(`https://pokeapi.co/api/v2/pokemon/${poke}`)
-    if (APIResponse.status === 200) {
-      const data = await APIResponse.json()
-      return data
-    } else {
-      console.log('⭐ Easter Egg: Missingno!!!!')
-    }
+  function handleSaveFirst() {
+    if (!pokemon) return toast.error("Couldn't save this pokémon.")
+    localStorage.setItem(FIRST_SEARCH_KEY, String(pokemon.id))
+    toast.success(`${formatName(pokemon.name)} will open first next time.`)
   }
 
-  async function renderPokemon(poke: string | number) {
-    if (poke === undefined) {
-      return
-    }
-
-    const regex = /^\d+$/
-    const isNum = regex.test(`${poke}`)
-
-    if (isNum) {
-      if (Number(poke) >= 650) {
-        setImagePokemon('/missingno.png')
-        setBgType('/bg-wild.png')
-        setPokeName('Not Found')
-        setSearchPokemon(0)
-        setPokeNumber('?')
-        return
-      }
-    }
-
-    if (speaking === true) {
-      speechSynthesis.cancel()
-      setSpeaking(false)
-      setAboutPokemon('')
-    }
-
-    setPokeNumber('')
-    setPokeName('Loading...')
-
-    const data = await fetchPokemon(`${poke}`.toLowerCase())
-
-    if (data) {
-      data.name &&
-        setPokeName(data.name.charAt(0).toUpperCase() + data.name.slice(1))
-
-      data.types &&
-        data.types[0].type &&
-        data.types[0].type.name &&
-        setBgType(backgrounds[data.types[0].type.name])
-
-      data.id && setPokeNumber(data.id)
-      data.id && setSearchPokemon(data.id)
-
-      data.sprites &&
-        data.sprites.versions &&
-        setImagePokemon(
-          data.sprites.versions['generation-v']['black-white'].animated
-            .front_default,
-        )
-
-      setInputValue('')
-    } else {
-      setImagePokemon('/missingno.png')
-      setBgType('/bg-wild.png')
-      setPokeName('Not Found')
-      setSearchPokemon(0)
-      setPokeNumber('?')
-    }
-  }
-
-  // INPUT FIELD
-  useEffect(() => {
-    const handleFormSubmit = (event: Event) => {
-      event.preventDefault()
-      renderPokemon(inputValue)
-    }
-
-    if (form.current) {
-      form.current.addEventListener('submit', handleFormSubmit)
-    }
-
-    return () => {
-      if (form.current) {
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        form.current.removeEventListener('submit', handleFormSubmit)
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  // NEXT BUTTON
-  useEffect(() => {
-    const searchPoke = () => {
-      if (searchPokemon !== undefined) {
-        setSearchPokemon((prevValue) =>
-          prevValue !== undefined ? prevValue + 1 : 1,
-        )
-      }
-    }
-
-    const button = nextBtn.current
-
-    if (button) {
-      button.addEventListener('click', searchPoke)
-    }
-
-    return () => {
-      if (button) {
-        button.removeEventListener('click', searchPoke)
-      }
-    }
-  }, [searchPokemon])
-
-  // PREV BUTTON
-  useEffect(() => {
-    const searchPoke = () => {
-      if (searchPokemon !== undefined && searchPokemon > 1) {
-        setSearchPokemon((prevValue) =>
-          prevValue !== undefined ? prevValue - 1 : 1,
-        )
-      }
-    }
-
-    const button = prevBtn.current
-
-    if (button) {
-      button.addEventListener('click', searchPoke)
-    }
-
-    return () => {
-      if (button) {
-        button.removeEventListener('click', searchPoke)
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchPokemon])
-
-  useEffect(() => {
-    if (aboutPokemon.trim() !== '') {
-      const textToSpeak = `${pokeName}, ${aboutPokemon}`
-
-      const msg = new SpeechSynthesisUtterance()
-      const voices = window.speechSynthesis.getVoices()
-      msg.voice = voices[10]
-      msg.volume = 1
-      msg.rate = 1
-      msg.pitch = 0.8
-      msg.text = textToSpeak
-      msg.lang = 'en'
-
-      msg.addEventListener('end', () => {
-        setSpeaking(false)
-        setAboutPokemon('')
-      })
-
-      speechSynthesis.speak(msg)
-
-      setSpeaking(true)
-    }
-  }, [aboutPokemon, pokeName])
+  const lensActive = speaking || crying
+  const sprite = pokemon ? getAnimatedSprite(pokemon, shiny) : MISSINGNO
+  const background = notFound
+    ? '/bg-wild.png'
+    : getTypeBackground(pokemon?.types[0]?.type.name)
 
   return (
-    <section className="flex flex-col items-center justify-center pb-72 pt-8 md:h-[90vh] md:p-0">
-      <div
-        id="lateral-pokedex"
-        className="flex h-96 w-[16.7rem] flex-row-reverse rounded-l-3xl border-l border-black bg-pokedex-b"
-      >
-        <div
-          id="main-pokedex"
-          className="flex h-96 w-64 flex-col rounded-l-3xl border border-black bg-pokedex"
-        >
-          <div id="buttons-container" className="m-2 flex flex-row gap-2">
+    <section className="flex w-full flex-col items-center gap-6 pt-6 md:pt-12 lg:flex-row lg:items-stretch lg:justify-center lg:gap-0">
+      {/* LEFT HALF */}
+      <div className="flex rounded-l-3xl border-l border-black bg-pokedex-b pl-2 shadow-2xl lg:rounded-r-none">
+        <div className="flex w-72 flex-col rounded-l-3xl border border-black bg-pokedex pb-5 sm:w-80">
+          <div className="m-3 flex items-start gap-3">
+            {/* Blue lens */}
             <div
-              className={`h-14 w-14 rounded-full border border-black bg-white pl-[0.26rem] pt-[0.1rem] ${
-                speaking && 'animate-blink2'
+              className={`h-16 w-16 shrink-0 rounded-full border border-black bg-white p-1 ${
+                lensActive ? 'animate-blink2' : ''
               }`}
             >
               <div
-                id="blue-btn"
-                className={`h-12 w-12 overflow-hidden rounded-full border border-black bg-xs-blue ${
-                  speaking && 'animate-blink1'
+                className={`h-full w-full overflow-hidden rounded-full border border-black bg-xs-blue ${
+                  lensActive ? 'animate-blink1' : ''
                 }`}
               >
                 <div
-                  className={`relative m-1 h-10 w-10 rounded-full bg-xg-blue ${
-                    speaking && 'animate-blink3'
+                  className={`relative m-1 h-[calc(100%-0.5rem)] w-[calc(100%-0.5rem)] rounded-full bg-xg-blue ${
+                    lensActive ? 'animate-blink3' : ''
                   }`}
                 >
                   <div
-                    className={`absolute top-[-2px] ml-1 h-[1.6rem] w-[1.6rem] rounded-full bg-xs-blue ${
-                      speaking && 'animate-blink1'
+                    className={`absolute -top-0.5 left-1 h-7 w-7 rounded-full bg-xs-blue ${
+                      lensActive ? 'animate-blink1' : ''
                     }`}
                   >
                     <div
-                      className={`absolute left-[25%] top-[13%] h-3 w-3 rounded-full bg-xxs-blue ${
-                        speaking && 'animate-blink4'
+                      className={`absolute top-[13%] left-[25%] h-3 w-3 rounded-full bg-xxs-blue ${
+                        lensActive ? 'animate-blink4' : ''
                       }`}
-                    ></div>
+                    />
                   </div>
                 </div>
               </div>
             </div>
-            <div
-              id="red-btn"
-              className="h-4 w-4 cursor-pointer overflow-hidden rounded-full border border-black bg-red-700"
-              onClick={() => {
-                listenDescription(pokeNumber)
-              }}
-            >
-              <div className="h-3 w-3 rounded-full bg-red-600"></div>
-            </div>
-            <div
-              id="yellow-btn"
-              className="h-4 w-4 cursor-pointer overflow-hidden rounded-full border border-black bg-yellow-500"
-              onClick={() => {
-                savePokemonToLocalStorage(pokeName.toLowerCase())
-              }}
-            >
-              <div className="h-3 w-3 rounded-full bg-yellow-400"></div>
-            </div>
-            <div
-              id="green-btn"
-              className="h-4 w-4 cursor-pointer overflow-hidden rounded-full border border-black bg-green-600"
-              onClick={() => {
-                saveFirstSearch(pokeNumber)
-              }}
-            >
-              <div className="h-3 w-3 rounded-full bg-green-500"></div>
+
+            <div className="flex gap-2 pt-1">
+              <LightButton
+                color="red"
+                label={speaking ? 'Stop description' : 'Read description'}
+                onClick={handleSpeak}
+                active={speaking}
+              />
+              <LightButton
+                color="yellow"
+                label="Add to your team"
+                onClick={handleAddToTeam}
+              />
+              <LightButton
+                color="green"
+                label="Open this pokémon first"
+                onClick={handleSaveFirst}
+              />
             </div>
           </div>
-          <div
-            id="screen-pokedex"
-            className="relative mx-auto flex h-44 w-56 justify-end rounded-md border border-black bg-[#7D8283]"
-          >
-            <div className="h-[10.7rem] w-[13.7rem] rounded-md border-b border-l border-black bg-white">
-              <div className="z-1 absolute rounded-md">
+
+          {/* Screen */}
+          <div className="mx-auto w-[calc(100%-2.5rem)] rounded-md border border-black bg-[#7D8283] pt-1 pr-1">
+            <div className="relative rounded-md border-b border-l border-black bg-white px-5 pt-5 pb-9">
+              <div className="relative h-36 overflow-hidden rounded-lg border border-black bg-slate-700">
                 <Image
-                  className="relative left-5 top-5 z-10 h-28 w-44 rounded-lg border border-black"
-                  src={bgType}
-                  alt="pokemon"
-                  width={1000}
-                  height={1000}
+                  key={background}
+                  className="animate-pop-in object-cover"
+                  src={background}
+                  alt=""
+                  fill
+                  sizes="240px"
+                  unoptimized
+                  priority
                 />
-                <Image
-                  className="relative left-1/2 top-1/2 z-20 h-24 w-24 -translate-x-6 -translate-y-[5.5rem] transform"
-                  src={`${imagePokemon}`}
-                  alt="pokemon"
-                  width={1000}
-                  height={1000}
-                />
+                {loading ? (
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <IconPokeball className="h-12 w-12 animate-spin text-white/90 drop-shadow" />
+                  </div>
+                ) : (
+                  <Image
+                    key={sprite}
+                    className={`absolute inset-0 m-auto max-h-28 w-auto animate-pop-in object-contain drop-shadow-lg pixelated ${
+                      notFound ? 'h-28' : 'h-24'
+                    }`}
+                    src={sprite}
+                    alt={pokemon ? formatName(pokemon.name) : 'Missingno'}
+                    width={96}
+                    height={96}
+                    unoptimized
+                  />
+                )}
+                {pokemon && (
+                  <button
+                    type="button"
+                    onClick={() => setShiny((value) => !value)}
+                    aria-pressed={shiny}
+                    title={shiny ? 'Show normal colors' : 'Show shiny colors'}
+                    className={`absolute top-1.5 right-1.5 rounded-full p-1 text-sm transition ${
+                      shiny
+                        ? 'bg-logo-yellow text-black'
+                        : 'bg-black/40 text-white hover:bg-black/60'
+                    }`}
+                  >
+                    <IconSparkles />
+                    <span className="sr-only">Shiny</span>
+                  </button>
+                )}
               </div>
-            </div>
-            <div className="absolute bottom-2 right-2 z-10">
-              <p className="font-bold text-gray-700">
-                <span className="text-gray-500">{pokeNumber} - </span>
-                {pokeName}
+              <p
+                className="absolute right-3 bottom-2 left-3 truncate text-right font-bold text-gray-700"
+                aria-live="polite"
+              >
+                {loading ? (
+                  'Loading...'
+                ) : notFound ? (
+                  <>
+                    <span className="text-gray-500">? - </span>Not Found
+                  </>
+                ) : (
+                  pokemon && (
+                    <>
+                      <span className="text-gray-500">{pokemon.id} - </span>
+                      {formatName(pokemon.name)}
+                    </>
+                  )
+                )}
               </p>
             </div>
           </div>
+
+          {/* Search */}
           <form
-            ref={form}
-            onSubmit={() => renderPokemon(inputValue)}
-            id="search-box"
-            className="mx-auto mt-6 flex items-center justify-end"
+            onSubmit={handleSearch}
+            role="search"
+            className="mx-auto mt-6 w-[calc(100%-2.5rem)] rounded-md border border-black bg-[#7D8283] pt-1 pr-1"
           >
-            <div className="w-56 rounded-md border border-black bg-[#7D8283]">
-              <input
-                className="mb-1 ml-1 w-[13.6rem] rounded-md border-b border-l border-black bg-white px-4 py-1 placeholder:text-center"
-                type="text"
-                value={inputValue}
-                onChange={(e) => setInputValue(e.target.value)}
-                placeholder="Name or Number"
-              />
-            </div>
+            <label htmlFor="pokemon-search" className="sr-only">
+              Pokémon name or number
+            </label>
+            <input
+              id="pokemon-search"
+              className="w-full rounded-md border-b border-l border-black bg-white px-4 py-1.5 text-center placeholder:text-gray-400 focus:outline-none"
+              type="search"
+              list="pokemon-names"
+              autoComplete="off"
+              value={inputValue}
+              onChange={(e) => setInputValue(e.target.value)}
+              placeholder="Name or Number"
+            />
+            <datalist id="pokemon-names">
+              {index.map((item) => (
+                <option key={item.id} value={formatName(item.name)} />
+              ))}
+            </datalist>
           </form>
-          <div
-            id="buttons-next-prev"
-            className="mx-4 mt-6 flex justify-between"
-          >
-            <div className="w-[6.5rem] rounded-md border border-black bg-gray-800">
-              <button
-                ref={prevBtn}
-                className="mb-1 ml-1 flex h-6 w-[6.1rem] justify-center rounded-md border-b border-l border-black bg-gray-700 py-1 active:mb-0 active:ml-0 active:mr-1 active:mt-1 active:border-b-0 active:border-l-0 active:border-r active:border-t"
-              >
-                <IconPlayerTrackPrev />
-              </button>
-            </div>
-            <div className="w-[6.5rem] rounded-md border border-black bg-gray-800">
-              <button
-                ref={nextBtn}
-                className="mb-1 ml-1 flex h-6 w-[6.1rem] justify-center rounded-md border-b border-l border-black bg-gray-700 py-1 active:mb-0 active:ml-0 active:mr-1 active:mt-1 active:border-b-0 active:border-l-0 active:border-r active:border-t"
-              >
-                <IconPlayerTrackNext />
-              </button>
-            </div>
+
+          {/* Prev / next */}
+          <div className="mx-5 mt-6 flex justify-between gap-4">
+            <PadButton label="Previous pokémon" onClick={() => goTo(-1)}>
+              <IconPlayerTrackPrev />
+            </PadButton>
+            <PadButton label="Next pokémon" onClick={() => goTo(1)}>
+              <IconPlayerTrackNext />
+            </PadButton>
           </div>
         </div>
       </div>
+
+      {/* HINGE (desktop only) */}
+      <div className="hidden w-4 flex-col justify-between border-y border-black bg-pokedex-b py-10 lg:flex">
+        <div className="h-12 border-y border-black/60 bg-pokedex" />
+        <div className="h-12 border-y border-black/60 bg-pokedex" />
+      </div>
+
+      {/* RIGHT HALF */}
+      <div className="flex w-72 flex-col gap-4 rounded-3xl border border-black bg-pokedex p-4 shadow-2xl sm:w-80 lg:rounded-l-none lg:rounded-r-3xl">
+        <div className="min-h-40 rounded-md border-4 border-gray-800 bg-screen-dark p-3 font-pixel text-xl leading-5 text-[#9bf06b] shadow-inner">
+          {loading ? (
+            <p className="animate-pulse">Searching...</p>
+          ) : notFound ? (
+            <p>
+              ERROR: Data not found.
+              <br />
+              This pokémon may not exist... yet.
+            </p>
+          ) : (
+            <>
+              <p className="mb-1 text-logo-yellow">{genus ?? '...'}</p>
+              <p>{description ?? (currentSpecies ? 'No entry.' : '...')}</p>
+            </>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 text-sm">
+          <InfoTile label="Type">
+            <div className="flex flex-wrap justify-center gap-1">
+              {pokemon && !notFound
+                ? pokemon.types.map((t) => (
+                    <TypeBadge key={t.type.name} type={t.type.name} size="sm" />
+                  ))
+                : '—'}
+            </div>
+          </InfoTile>
+          <InfoTile label="Cry">
+            <button
+              type="button"
+              onClick={handleCry}
+              disabled={!pokemon || notFound}
+              className="flex items-center gap-1 rounded-md bg-gray-800 px-2 py-0.5 text-white hover:bg-gray-700 disabled:opacity-40"
+            >
+              <IconVolume /> Play
+            </button>
+          </InfoTile>
+          <InfoTile label="Height">
+            {pokemon && !notFound ? formatHeight(pokemon.height) : '—'}
+          </InfoTile>
+          <InfoTile label="Weight">
+            {pokemon && !notFound ? formatWeight(pokemon.weight) : '—'}
+          </InfoTile>
+        </div>
+
+        <div className="rounded-md border border-black bg-gray-800 p-3 text-white">
+          <h2 className="mb-2 text-xs font-bold tracking-widest text-white/60 uppercase">
+            Base stats
+          </h2>
+          <ul className="space-y-1">
+            {Object.keys(STAT_LABELS).map((key) => {
+              const value =
+                pokemon && !notFound
+                  ? (pokemon.stats.find((s) => s.stat.name === key)
+                      ?.base_stat ?? 0)
+                  : 0
+              return (
+                <li key={key} className="flex items-center gap-2 text-xs">
+                  <span className="w-14 shrink-0 text-white/70">
+                    {STAT_LABELS[key]}
+                  </span>
+                  <span className="w-7 text-right font-bold tabular-nums">
+                    {value || '—'}
+                  </span>
+                  <span className="h-2 flex-1 overflow-hidden rounded-full bg-white/10">
+                    <span
+                      className={`block h-full rounded-full transition-all duration-500 ${getStatColor(value)}`}
+                      style={{
+                        width: `${Math.min(100, (value / 180) * 100)}%`,
+                      }}
+                    />
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+
+        <p className="mt-auto hidden text-center text-xs text-white/70 lg:block">
+          Tip: use ← → on your keyboard to browse.
+        </p>
+      </div>
     </section>
+  )
+}
+
+const LIGHT_COLORS = {
+  red: 'border-black bg-red-700 [&>span]:bg-red-500',
+  yellow: 'border-black bg-yellow-500 [&>span]:bg-yellow-300',
+  green: 'border-black bg-green-700 [&>span]:bg-green-500',
+}
+
+function LightButton({
+  color,
+  label,
+  onClick,
+  active = false,
+}: {
+  color: keyof typeof LIGHT_COLORS
+  label: string
+  onClick: () => void
+  active?: boolean
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={label}
+      aria-label={label}
+      className={`group h-5 w-5 overflow-hidden rounded-full border transition hover:scale-110 active:scale-95 ${
+        LIGHT_COLORS[color]
+      } ${active ? 'ring-2 ring-white' : ''}`}
+    >
+      <span className="block h-3.5 w-3.5 rounded-full group-hover:brightness-125" />
+    </button>
+  )
+}
+
+function PadButton({
+  label,
+  onClick,
+  children,
+}: {
+  label: string
+  onClick: () => void
+  children: React.ReactNode
+}) {
+  return (
+    <div className="flex-1 rounded-md border border-black bg-gray-800 pt-1 pr-1">
+      <button
+        type="button"
+        aria-label={label}
+        title={label}
+        onClick={onClick}
+        className="flex h-8 w-full items-center justify-center rounded-md border-b border-l border-black bg-gray-700 text-white transition-transform hover:bg-gray-600 active:translate-x-0.5 active:-translate-y-0.5 active:border-0"
+      >
+        {children}
+      </button>
+    </div>
+  )
+}
+
+function InfoTile({
+  label,
+  children,
+}: {
+  label: string
+  children: React.ReactNode
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-1 rounded-md border border-black bg-white/90 p-2 text-center font-semibold text-gray-800">
+      <span className="text-[0.65rem] font-bold tracking-widest text-gray-500 uppercase">
+        {label}
+      </span>
+      {children}
+    </div>
   )
 }
