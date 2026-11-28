@@ -9,7 +9,7 @@ Aplicação desenvolvida entre os dias `28 de Junho` e `02 de Julho` de 2023.
 
 [<img alt="Pokebola" height="30" width="30" align="center" src="https://www.freeiconspng.com/thumbs/pokeball-icon/pokeball-icon-23.png" /> Documentação PokeAPI](https://pokeapi.co/docs/v2)
 
-[<img alt="Icon Portifolio" height="30" width="30" align="center" src="https://raw.githubusercontent.com/Filipe-Bacof/portifolio-filipe/master/public/favicon.jpg" /> Ver Portifólio Filipe Bacof](https://portifolio-filipe-bacof.vercel.app/)
+[<img alt="Icon Portifolio" height="30" width="30" align="center" src="https://raw.githubusercontent.com/Filipe-Bacof/portifolio-filipe/master/public/favicon.jpg" /> Ver Portifólio Filipe Bacof](https://bacof.vercel.app/)
 
 ## Tecnologias Utilizadas:
 [<img alt="NextJS" height="30" width="30" align="center" src="https://static-00.iconduck.com/assets.00/nextjs-icon-2048x2048-eugu5rfi.png" /> Next.JS](https://nextjs.org)

@@ -20,7 +20,7 @@ const TOPICS = [
   { label: 'Tell me who Filipe Bacof is', lines: whoIsFilipe },
 ]
 
-const PORTFOLIO_URL = 'https://portifolio-filipe-bacof.vercel.app'
+const PORTFOLIO_URL = 'https://bacof.vercel.app/'
 
 export default function ProfOak() {
   const [topic, setTopic] = useState(0)
